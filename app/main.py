@@ -1,8 +1,24 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
+from app.auth.database import initialize_database
+from app.auth.routes import router as auth_router
+from app.auth.security import get_jwt_secret, get_token_lifetime
 from app.api.chat import router as chat_router
 from app.api.health import router as health_router
 
-app = FastAPI(title="Company AI Assistant")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    get_jwt_secret()
+    get_token_lifetime()
+    initialize_database()
+    yield
+
+
+app = FastAPI(title="Company AI Assistant", lifespan=lifespan)
+app.include_router(auth_router, tags=["authentication"])
 app.include_router(health_router, tags=["health"])
 app.include_router(chat_router, tags=["chat"])

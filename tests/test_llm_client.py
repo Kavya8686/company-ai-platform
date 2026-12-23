@@ -66,6 +66,14 @@ def test_generate_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
         LLMClient().generate([{"role": "user", "content": "Hello"}])
 
 
+def test_client_defaults_to_current_flash_lite_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+
+    assert LLMClient().model == "gemini-3.5-flash-lite"
+
+
 def test_generate_reports_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

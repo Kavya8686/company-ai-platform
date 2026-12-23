@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+httpx
+pytest
+ruff
+streamlit
+python-dotenv
+chromadb
+argon2-cffi
+PyJWT
+google-auth

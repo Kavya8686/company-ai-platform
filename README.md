@@ -1,21 +1,32 @@
 # Company AI Assistant
 
 A learning project for a fictional company's HR assistant. It uses fake data
-only. The application is being built phase by phase; this baseline includes a
-FastAPI health endpoint and a thin Streamlit page for checking the backend.
+only. The application is being built phase by phase and currently includes a
+FastAPI chat endpoint backed by local HR document retrieval, SQLite-backed
+accounts, role-based access, and a Streamlit portal.
 
 ## Requirements
 
 Python 3.11.
 
-Install the baseline runtime and development packages:
+Install the runtime and development packages:
 
 ```powershell
-python -m pip install fastapi "uvicorn[standard]" httpx pytest ruff streamlit python-dotenv
+python -m pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env` and add your Gemini API key before using chat.
-Keep real API keys in `.env`; do not commit that file.
+Copy `.env.example` to `.env`. Configure `LLM_API_KEY`, choose a
+`DEMO_USERS_PASSWORD` of at least 12 characters, and set `JWT_SECRET_KEY` to a
+random value of at least 32 characters. Generate a JWT secret with:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+If `.env` already exists, add the new authentication settings to it. Demo
+users (`employee`, `manager`, and `hr`) are created on first startup and share
+the configured demo password. Passwords are stored as Argon2 hashes. Keep
+secrets in `.env`; do not commit or share that file.
 
 ## Run
 
@@ -26,14 +37,38 @@ uvicorn app.main:app --reload --env-file .env
 ```
 
 The health endpoint is available at `http://127.0.0.1:8000/health`.
-The chat endpoint accepts `POST /chat` with `{"message": "..."}` and returns
-`{"answer": "..."}`.
+Sign in with `POST /auth/login` using a demo username and the configured demo
+password. The response includes a short-lived JWT. `POST /chat` requires it as
+an `Authorization: Bearer <token>` header and returns an `answer` and source
+filenames. Retrieval uses the authenticated user's role and the documents'
+`allowed_roles` metadata: employees and managers can access general HR
+documents, while salary bands are HR-only. If no relevant excerpt is retrieved,
+the endpoint returns an "I don't know" answer without calling the LLM.
+
+Build or refresh the local HR document index before using chat, including after
+changing document access metadata:
+
+```powershell
+python -m scripts.rebuild_rag_index
+```
+
+The index is stored in `chroma_db/`. Rebuilding reads only the fictional
+documents in `data/docs/` and uses the Gemini API key configured in `.env`.
 
 In another terminal, launch the portal:
 
 ```powershell
+$env:COMPANY_AI_API_URL = "http://127.0.0.1:8000"
 streamlit run portal/app.py
 ```
+
+The portal provides username/password login and sends the JWT with chat
+requests. Google login is disabled by default. To enable it, configure
+`GOOGLE_OAUTH_ENABLED=true`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`GOOGLE_REDIRECT_URI`, and `PORTAL_URL` in `.env`; register the exact redirect
+URI with Google. Link a verified Google email to an existing account's
+`google_email` field in `data/users.sqlite3` before that account can use Google
+login. OAuth does not create users or assign roles.
 
 ## Validate
 
@@ -44,8 +79,9 @@ pytest
 
 The GitHub Actions workflow runs lint and tests on pushes and pull requests.
 
-## Planned components
+## Security notes
 
-The project will add document RAG, simulated HR MCP tools, access controls,
-OAuth, guardrails, caching, routing,
-observability, and evaluations in later phases.
+The demo accounts and fictional documents are for local development only.
+Use unique passwords, a strong JWT secret, HTTPS, and production-grade account
+provisioning before exposing the service to other users. Do not put real HR
+data in the repository or demo database.

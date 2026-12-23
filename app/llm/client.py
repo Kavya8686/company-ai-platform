@@ -25,7 +25,7 @@ class LLMClient:
 
     def __init__(self, timeout: float = 30.0) -> None:
         self.api_key = os.getenv("LLM_API_KEY")
-        self.model = os.getenv("LLM_MODEL", "gemini-2.5-flash")
+        self.model = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")
         self.timeout = timeout
 
     def generate(self, messages: Sequence[Mapping[str, str]]) -> str:
