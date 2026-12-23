@@ -8,6 +8,7 @@ from app.llm.client import (
     LLMAPIError,
     LLMClient,
     LLMConfigurationError,
+    LLMFunctionCall,
     LLMTimeoutError,
 )
 
@@ -57,6 +58,66 @@ def test_generate_sends_gemini_request_with_key_header(
     payload = json.loads(request.data)
     assert payload["systemInstruction"]["parts"] == [{"text": "Be concise."}]
     assert payload["contents"] == [{"role": "user", "parts": [{"text": "Hello"}]}]
+
+
+def test_generate_tool_turn_sends_function_declarations_and_parses_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    captured: dict[str, object] = {}
+
+    class ToolCallResponse(FakeResponse):
+        def read(self) -> bytes:
+            return json.dumps(
+                {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": "get_leave_balance",
+                                            "args": {"employee_id": "EMP-1001"},
+                                        }
+                                    }
+                                ],
+                            }
+                        }
+                    ]
+                }
+            ).encode("utf-8")
+
+    def fake_urlopen(request: Request, timeout: float) -> ToolCallResponse:
+        captured["request"] = request
+        return ToolCallResponse()
+
+    monkeypatch.setattr("app.llm.client.urlopen", fake_urlopen)
+    declarations = [
+        {
+            "name": "get_leave_balance",
+            "description": "Get a leave balance.",
+            "parameters": {"type": "object", "properties": {}},
+        }
+    ]
+
+    turn = LLMClient().generate_tool_turn(
+        [{"role": "user", "parts": [{"text": "Check my leave balance."}]}],
+        "Use tools when needed.",
+        declarations,
+    )
+
+    request = captured["request"]
+    assert isinstance(request, Request)
+    assert turn.text == ""
+    assert turn.function_calls == [
+        LLMFunctionCall("get_leave_balance", {"employee_id": "EMP-1001"})
+    ]
+    payload = json.loads(request.data)
+    assert payload["tools"] == [{"functionDeclarations": declarations}]
+    assert payload["contents"] == [
+        {"role": "user", "parts": [{"text": "Check my leave balance."}]}
+    ]
 
 
 def test_generate_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
