@@ -8,6 +8,8 @@ from mcp.types import Tool
 from pydantic import BaseModel
 
 from app.mcp_server import database
+from app.security.audit import record_guardrail_event
+from app.security.guardrails import SAFE_REFUSAL, check_input
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,7 @@ def create_server(principal: ToolPrincipal) -> MCPServer:
             or (principal.role == "employee" and target["user_id"] == principal.user_id)
         )
         if not allowed:
+            record_guardrail_event(principal.user_id, "tool_access_denied")
             raise ToolError("You are not allowed to view that leave balance.")
 
         balance = database.get_leave_balance(employee_id)
@@ -83,6 +86,10 @@ def create_server(principal: ToolPrincipal) -> MCPServer:
     @server.tool(structured_output=True)
     def create_leave_request(dates: list[str], reason: str) -> LeaveRequestCreated:
         """Submit a leave request for the authenticated user."""
+        blocked_category = check_input(reason, principal.role)
+        if blocked_category is not None:
+            record_guardrail_event(principal.user_id, blocked_category)
+            raise ToolError(SAFE_REFUSAL)
         if principal.role not in {"employee", "manager", "hr"}:
             raise ToolError("Your account is not allowed to create leave requests.")
         profile = database.get_employee_profile(principal.user_id)
@@ -125,6 +132,7 @@ def create_server(principal: ToolPrincipal) -> MCPServer:
     def get_team_calendar() -> TeamCalendar:
         """Get upcoming calendar events for the authenticated manager's team."""
         if principal.role != "manager":
+            record_guardrail_event(principal.user_id, "tool_access_denied")
             raise ToolError("Only managers can access the team calendar.")
         profile = database.get_employee_profile(principal.user_id)
         if profile is None or profile["managed_team_id"] is None:

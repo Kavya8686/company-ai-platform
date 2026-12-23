@@ -167,3 +167,32 @@ def get_team_calendar(team_id: str, today: str) -> list[sqlite3.Row]:
             """,
             (team_id, today),
         ).fetchall()
+
+
+def get_forbidden_output_markers(user_id: str, role: str) -> list[str]:
+    if role == "hr":
+        return []
+    with _connection() as connection:
+        profiles = connection.execute(
+            """
+            SELECT user_id, employee_id, display_name, team_id
+            FROM employee_profiles
+            """
+        ).fetchall()
+        actor = connection.execute(
+            "SELECT managed_team_id FROM employee_profiles WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+
+    managed_team_id = actor["managed_team_id"] if actor is not None else None
+    forbidden: list[str] = []
+    for profile in profiles:
+        is_self = profile["user_id"] == user_id
+        is_managed_team = (
+            role == "manager"
+            and managed_team_id is not None
+            and profile["team_id"] == managed_team_id
+        )
+        if not is_self and not is_managed_team:
+            forbidden.extend((profile["employee_id"], profile["display_name"]))
+    return forbidden

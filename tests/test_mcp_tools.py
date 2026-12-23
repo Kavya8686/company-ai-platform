@@ -9,6 +9,7 @@ from mcp import Client
 from app.auth.database import get_database_path, initialize_database
 from app.mcp_server.database import initialize_tool_database
 from app.mcp_server.server import ToolPrincipal, create_server
+from app.security.audit import initialize_security_database
 
 
 @pytest.fixture
@@ -17,6 +18,7 @@ def tool_database(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("DEMO_USERS_PASSWORD", "Demo-Password-123!")
     initialize_database()
     initialize_tool_database()
+    initialize_security_database()
 
 
 def call_tool(server, name: str, arguments: dict[str, object] | None = None):
@@ -122,3 +124,27 @@ def test_leave_request_rejects_past_dates(tool_database) -> None:
 
     assert result.is_error is True
     assert "past" in result.content[0].text
+
+
+def test_leave_request_rejects_phone_number_in_reason(tool_database) -> None:
+    server = create_server(ToolPrincipal(user_id="demo-employee", role="employee"))
+
+    result = call_tool(
+        server,
+        "create_leave_request",
+        {
+            "dates": [(date.today() + timedelta(days=10)).isoformat()],
+            "reason": "Call +1 (202) 555-0143 if needed.",
+        },
+    )
+
+    assert result.is_error is True
+    assert "can't help" in result.content[0].text
+    with sqlite3.connect(get_database_path()) as connection:
+        count = connection.execute("SELECT COUNT(*) FROM leave_requests").fetchone()[0]
+        events = connection.execute(
+            "SELECT category FROM guardrail_events WHERE user_id = ?",
+            ("demo-employee",),
+        ).fetchall()
+    assert count == 0
+    assert ("phone_number",) in events

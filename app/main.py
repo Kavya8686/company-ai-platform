@@ -9,6 +9,7 @@ from app.auth.security import get_jwt_secret, get_token_lifetime
 from app.api.chat import router as chat_router
 from app.api.health import router as health_router
 from app.mcp_server.database import initialize_tool_database
+from app.security.audit import initialize_security_database
 
 
 @asynccontextmanager
@@ -17,6 +18,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     get_token_lifetime()
     initialize_database()
     initialize_tool_database()
+    initialize_security_database()
     yield
 
 
