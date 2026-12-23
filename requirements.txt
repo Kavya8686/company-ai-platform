@@ -9,3 +9,4 @@ chromadb
 argon2-cffi
 PyJWT
 google-auth
+mcp
