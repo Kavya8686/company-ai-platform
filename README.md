@@ -11,21 +11,23 @@ Python 3.11.
 Install the baseline runtime and development packages:
 
 ```powershell
-python -m pip install fastapi "uvicorn[standard]" httpx pytest ruff streamlit
+python -m pip install fastapi "uvicorn[standard]" httpx pytest ruff streamlit python-dotenv
 ```
 
-Copy `.env.example` to `.env` before configuring an LLM provider. Keep real API
-keys in `.env`; do not commit that file.
+Copy `.env.example` to `.env` and add your Gemini API key before using chat.
+Keep real API keys in `.env`; do not commit that file.
 
 ## Run
 
 Start the API from the project root:
 
 ```powershell
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --env-file .env
 ```
 
 The health endpoint is available at `http://127.0.0.1:8000/health`.
+The chat endpoint accepts `POST /chat` with `{"message": "..."}` and returns
+`{"answer": "..."}`.
 
 In another terminal, launch the portal:
 
@@ -44,6 +46,6 @@ The GitHub Actions workflow runs lint and tests on pushes and pull requests.
 
 ## Planned components
 
-The project will add provider-agnostic LLM access, prompts, document RAG,
-simulated HR MCP tools, access controls, OAuth, guardrails, caching, routing,
+The project will add document RAG, simulated HR MCP tools, access controls,
+OAuth, guardrails, caching, routing,
 observability, and evaluations in later phases.
