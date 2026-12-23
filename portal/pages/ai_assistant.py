@@ -5,6 +5,13 @@ import streamlit as st
 
 from portal.auth import get_backend_url, render_auth
 
+CHAT_REQUEST_TIMEOUT = httpx.Timeout(
+    connect=5.0,
+    read=160.0,
+    write=10.0,
+    pool=5.0,
+)
+
 
 def request_answer(
     message: str,
@@ -15,7 +22,7 @@ def request_answer(
         f"{backend_url}/chat",
         json={"message": message},
         headers={"Authorization": f"Bearer {access_token}"},
-        timeout=10.0,
+        timeout=CHAT_REQUEST_TIMEOUT,
     )
     response.raise_for_status()
 
@@ -101,11 +108,35 @@ if prompt:
                 st.session_state.messages.append(
                     {"role": "assistant", "content": error_message, "error": True}
                 )
-            except httpx.RequestError:
+            except httpx.ConnectTimeout:
                 error_message = (
-                    "I can't reach the assistant right now. Check that the backend "
-                    "is running and try again."
+                    "The backend connection timed out. Check that the backend is running "
+                    "and try again."
                 )
+                st.error(error_message)
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": error_message, "error": True}
+                )
+            except httpx.TimeoutException:
+                error_message = (
+                    "The assistant is taking longer than expected. Please wait a moment "
+                    "before retrying."
+                )
+                st.error(error_message)
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": error_message, "error": True}
+                )
+            except httpx.ConnectError:
+                error_message = (
+                    "I can't reach the backend. Check COMPANY_AI_API_URL and confirm "
+                    "the backend is running."
+                )
+                st.error(error_message)
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": error_message, "error": True}
+                )
+            except httpx.RequestError:
+                error_message = "A network error interrupted the chat request. Please try again."
                 st.error(error_message)
                 st.session_state.messages.append(
                     {"role": "assistant", "content": error_message, "error": True}
