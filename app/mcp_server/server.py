@@ -53,7 +53,7 @@ def create_server(principal: ToolPrincipal) -> MCPServer:
 
     @server.tool(structured_output=True)
     def get_leave_balance(employee_id: str) -> LeaveBalance:
-        """Get an authorized employee's remaining paid leave balance."""
+        """Look up an employee's current leave balance, remaining, or used days."""
         actor = database.get_employee_profile(principal.user_id)
         target = database.get_employee_profile_by_employee_id(employee_id)
         if actor is None or target is None:
@@ -85,7 +85,7 @@ def create_server(principal: ToolPrincipal) -> MCPServer:
 
     @server.tool(structured_output=True)
     def create_leave_request(dates: list[str], reason: str) -> LeaveRequestCreated:
-        """Submit a leave request for the authenticated user."""
+        """Submit leave for the authenticated user only when they explicitly ask to do so."""
         blocked_category = check_input(reason, principal.role)
         if blocked_category is not None:
             record_guardrail_event(principal.user_id, blocked_category)
@@ -130,7 +130,7 @@ def create_server(principal: ToolPrincipal) -> MCPServer:
 
     @server.tool(structured_output=True)
     def get_team_calendar() -> TeamCalendar:
-        """Get upcoming calendar events for the authenticated manager's team."""
+        """Get the manager's team schedule, upcoming events, or calendar."""
         if principal.role != "manager":
             record_guardrail_event(principal.user_id, "tool_access_denied")
             raise ToolError("Only managers can access the team calendar.")

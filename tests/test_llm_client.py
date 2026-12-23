@@ -105,6 +105,7 @@ def test_generate_tool_turn_sends_function_declarations_and_parses_call(
         [{"role": "user", "parts": [{"text": "Check my leave balance."}]}],
         "Use tools when needed.",
         declarations,
+        ["get_leave_balance"],
     )
 
     request = captured["request"]
@@ -115,6 +116,12 @@ def test_generate_tool_turn_sends_function_declarations_and_parses_call(
     ]
     payload = json.loads(request.data)
     assert payload["tools"] == [{"functionDeclarations": declarations}]
+    assert payload["toolConfig"] == {
+        "functionCallingConfig": {
+            "mode": "ANY",
+            "allowedFunctionNames": ["get_leave_balance"],
+        }
+    }
     assert payload["contents"] == [
         {"role": "user", "parts": [{"text": "Check my leave balance."}]}
     ]

@@ -101,7 +101,13 @@ def test_authenticated_chat_passes_database_role_to_retriever(auth_client) -> No
             ]
 
     class LLMClient:
-        def generate_tool_turn(self, contents, system_instruction, declarations):
+        def generate_tool_turn(
+            self,
+            contents,
+            system_instruction,
+            declarations,
+            required_tool_names=None,
+        ):
             return LLMToolTurn(
                 text="General leave policy.",
                 model_content={"role": "model", "parts": [{"text": "General leave policy."}]},

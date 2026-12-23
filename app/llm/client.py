@@ -116,6 +116,7 @@ class LLMClient:
         contents: Sequence[Mapping[str, Any]],
         system_instruction: str,
         function_declarations: Sequence[Mapping[str, Any]] | None = None,
+        required_tool_names: Sequence[str] | None = None,
     ) -> LLMToolTurn:
         payload: dict[str, Any] = {
             "contents": list(contents),
@@ -125,6 +126,13 @@ class LLMClient:
             payload["tools"] = [
                 {"functionDeclarations": list(function_declarations)}
             ]
+        if required_tool_names:
+            payload["toolConfig"] = {
+                "functionCallingConfig": {
+                    "mode": "ANY",
+                    "allowedFunctionNames": list(required_tool_names),
+                }
+            }
 
         result = self._generate_content(payload)
         try:

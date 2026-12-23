@@ -32,8 +32,9 @@ The chat flow can call `get_leave_balance`, `create_leave_request`, and
 read balances for their own team and that team's calendar; HR can read any
 balance. All authenticated roles may submit requests for themselves only.
 Tool data uses the configured authentication SQLite database. The chat
-orchestrator requires explicit leave-request intent before calling the
-submission tool.
+orchestrator routes ordinary natural-language balance and manager schedule
+questions to the relevant tool. General policy questions use retrieved
+documents, and leave submission still requires explicit user intent.
 
 ## Trust boundaries
 

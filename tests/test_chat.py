@@ -29,17 +29,20 @@ class FakeLLMClient:
         self.turns: list[LLMToolTurn] = []
         self.error: Exception | None = None
         self.call_count = 0
+        self.required_tool_names: list[list[str] | None] = []
 
     def generate_tool_turn(
         self,
         contents,
         system_instruction,
         function_declarations=None,
+        required_tool_names=None,
     ) -> LLMToolTurn:
         self.call_count += 1
         self.contents = contents
         self.system_instruction = system_instruction
         self.function_declarations = function_declarations
+        self.required_tool_names.append(required_tool_names)
         if self.error is not None:
             raise self.error
         if self.turns:
@@ -110,6 +113,9 @@ def test_chat_returns_answer_and_uses_hr_prompt() -> None:
     assert fake_client.system_instruction is not None
     assert "I don't know" in fake_client.system_instruction
     assert "Full-time employees receive 15 days" in fake_client.system_instruction
+    assert "Natural phrasing is sufficient" in fake_client.system_instruction
+    assert "Authenticated employee ID" not in fake_client.system_instruction
+    assert fake_client.required_tool_names == [None]
     assert fake_client.contents == [
         {
             "role": "user",
@@ -185,9 +191,19 @@ def test_chat_does_not_call_llm_when_no_relevant_chunks() -> None:
     assert fake_client.call_count == 0
 
 
+@pytest.mark.parametrize(
+    ("message", "has_identity_context"),
+    [
+        ("Check leave balance for EMP-1001.", False),
+        ("How many leave days do I have left?", True),
+        ("How many days off does EMP-1001 have left?", False),
+    ],
+)
 def test_chat_calls_mcp_tool_and_sends_result_back_to_model(
     tmp_path,
     monkeypatch,
+    message: str,
+    has_identity_context: bool,
 ) -> None:
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.sqlite3"))
     monkeypatch.setenv("DEMO_USERS_PASSWORD", "Demo-Password-123!")
@@ -229,7 +245,7 @@ def test_chat_calls_mcp_tool_and_sends_result_back_to_model(
 
     response = TestClient(app).post(
         "/chat",
-        json={"message": "What is my leave balance?"},
+        json={"message": message},
     )
 
     assert response.status_code == 200
@@ -238,6 +254,9 @@ def test_chat_calls_mcp_tool_and_sends_result_back_to_model(
         "sources": ["Tool: get_leave_balance"],
     }
     assert fake_client.call_count == 2
+    assert fake_client.required_tool_names == [["get_leave_balance"], None]
+    assert fake_client.system_instruction is not None
+    assert ("Authenticated employee ID" in fake_client.system_instruction) is has_identity_context
     assert (
         fake_client.contents[2]["parts"][0]["functionResponse"]["response"]["remaining_days"] == 12
     )
@@ -287,16 +306,86 @@ def test_employee_cannot_use_tool_to_read_another_employee_balance(
 
     response = TestClient(app).post(
         "/chat",
-        json={"message": "What is my leave balance?"},
+        json={"message": "Check leave balance for EMP-2001."},
     )
 
     assert response.status_code == 200
     assert response.json()["sources"] == []
+    assert fake_client.required_tool_names == [["get_leave_balance"], None]
     tool_response = fake_client.contents[2]["parts"][0]["functionResponse"]["response"]
     assert "not allowed" in tool_response["error"]
 
 
-def test_chat_does_not_submit_leave_without_explicit_user_intent() -> None:
+def test_chat_does_not_answer_balance_without_required_tool_call() -> None:
+    fake_client = FakeLLMClient(answer="You have 12 days remaining.")
+    app.dependency_overrides[get_llm_client] = lambda: fake_client
+    app.dependency_overrides[get_rag_retriever] = lambda: FakeRetriever(
+        [
+            RetrievedChunk(
+                source="leave_policy.md",
+                text="Employees receive annual leave.",
+                distance=0.2,
+            )
+        ]
+    )
+
+    response = TestClient(app).post(
+        "/chat",
+        json={"message": "Check leave balance for EMP-1001."},
+    )
+
+    assert response.status_code == 502
+    assert "required HR tool" in response.json()["detail"]
+
+
+def test_manager_natural_team_schedule_question_calls_calendar_tool() -> None:
+    fake_client = FakeLLMClient(answer="Your team has upcoming events.")
+    fake_client.turns = [
+        LLMToolTurn(
+            text="",
+            model_content={
+                "role": "model",
+                "parts": [
+                    {
+                        "functionCall": {
+                            "name": "get_team_calendar",
+                            "args": {},
+                        }
+                    }
+                ],
+            },
+            function_calls=[LLMFunctionCall("get_team_calendar", {})],
+        )
+    ]
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id="demo-manager",
+        username="manager",
+        password_hash="",
+        role="manager",
+    )
+    app.dependency_overrides[get_llm_client] = lambda: fake_client
+    app.dependency_overrides[get_rag_retriever] = lambda: FakeRetriever([])
+
+    response = TestClient(app).post(
+        "/chat",
+        json={"message": "What's planned for our team?"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["answer"] == "Your team has upcoming events."
+    assert response.json()["sources"] == ["Tool: get_team_calendar"]
+    assert fake_client.required_tool_names == [["get_team_calendar"], None]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Should I take some time off?",
+        "How do I request leave?",
+        "What is the process to submit leave?",
+    ],
+)
+def test_chat_does_not_submit_leave_without_explicit_user_intent(message: str) -> None:
     fake_client = FakeLLMClient(answer="I can help with a leave request.")
     fake_client.turns = [
         LLMToolTurn(
@@ -328,7 +417,7 @@ def test_chat_does_not_submit_leave_without_explicit_user_intent() -> None:
 
     response = TestClient(app).post(
         "/chat",
-        json={"message": "Should I take some time off?"},
+        json={"message": message},
     )
 
     assert response.status_code == 200
