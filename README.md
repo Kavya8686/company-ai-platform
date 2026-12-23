@@ -42,8 +42,23 @@ password. The response includes a short-lived JWT. `POST /chat` requires it as
 an `Authorization: Bearer <token>` header and returns an `answer` and source
 filenames. Retrieval uses the authenticated user's role and the documents'
 `allowed_roles` metadata: employees and managers can access general HR
-documents, while salary bands are HR-only. If no relevant excerpt is retrieved,
-the endpoint returns an "I don't know" answer without calling the LLM.
+documents, while salary bands are HR-only. When neither a relevant excerpt nor
+HR-tool intent is found, the endpoint returns an "I don't know" answer without
+calling the LLM.
+
+The chat flow can also call the official MCP SDK server's fictional HR tools.
+Employee users can read their own leave balance; managers can read balances
+for their own team and view that team's calendar; HR can read any leave
+balance. Any authenticated user can create a leave request only for themselves.
+The tool records share the configured authentication SQLite database. The
+chat flow checks for an explicit request before submitting leave, and tool
+authorization is enforced server-side.
+
+Pattern-based input guardrails refuse prompt-injection and system-prompt
+disclosure attempts and messages containing Aadhaar or phone-number patterns.
+Output guardrails block configured secrets, likely credentials, and
+role-restricted employee information. Blocked requests receive a safe refusal;
+the audit log records the user, category, and time without storing the prompt.
 
 Build or refresh the local HR document index before using chat, including after
 changing document access metadata:
@@ -84,4 +99,6 @@ The GitHub Actions workflow runs lint and tests on pushes and pull requests.
 The demo accounts and fictional documents are for local development only.
 Use unique passwords, a strong JWT secret, HTTPS, and production-grade account
 provisioning before exposing the service to other users. Do not put real HR
-data in the repository or demo database.
+data in the repository or demo database. Guardrails are defense-in-depth
+checks, not a substitute for authorization or a guarantee against every
+unsafe model response.
