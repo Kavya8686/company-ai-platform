@@ -19,6 +19,14 @@ from app.llm.client import (
     LLMTimeoutError,
 )
 from app.llm.prompts import HR_SYSTEM_PROMPT
+from app.observability.context import (
+    add_model_usage,
+    set_assistant_route,
+    set_cache_status,
+    set_guardrail_block,
+    set_error_code,
+)
+from app.observability.costs import estimate_llm_cost_usd
 from app.mcp_server.server import (
     ToolPrincipal,
     create_server,
@@ -154,8 +162,23 @@ async def _generate_chat_answer(
                     required_tool_names,
                 )
             except (LLMAPIError, LLMConfigurationError, LLMTimeoutError) as error:
+                set_error_code(type(error).__name__)
                 pending_llm_error = error
                 break
+            input_tokens = turn.input_tokens or 0
+            output_tokens = turn.output_tokens or 0
+            model = turn.model or getattr(llm_client, "model", "") or "unknown"
+            estimated_cost = (
+                estimate_llm_cost_usd(input_tokens, output_tokens)
+                if turn.input_tokens is not None and turn.output_tokens is not None
+                else None
+            )
+            add_model_usage(
+                input_tokens,
+                output_tokens,
+                model,
+                estimated_cost,
+            )
             is_first_turn = False
             contents.append(turn.model_content)
             if required_tool_names and not turn.function_calls:
@@ -219,22 +242,30 @@ def post_chat(
 ) -> ChatResponse:
     blocked_category = check_input(request.message, current_user.role)
     if blocked_category is not None:
+        set_assistant_route("guardrail_refusal")
+        set_guardrail_block(blocked_category)
         record_guardrail_event(current_user.id, blocked_category)
         return ChatResponse(answer=SAFE_REFUSAL, sources=[])
 
     try:
         chunks = retriever.retrieve(request.message, role=current_user.role)
+        set_cache_status(getattr(retriever, "cache_status", "not_applicable"))
     except RAGConfigurationError as error:
+        set_error_code(type(error).__name__)
         raise HTTPException(status_code=503, detail=str(error)) from error
     except LLMConfigurationError as error:
+        set_error_code(type(error).__name__)
         raise HTTPException(status_code=503, detail=str(error)) from error
     except LLMTimeoutError as error:
+        set_error_code(type(error).__name__)
         raise HTTPException(status_code=504, detail=str(error)) from error
     except LLMAPIError as error:
+        set_error_code(type(error).__name__)
         raise HTTPException(status_code=502, detail=str(error)) from error
 
     if not chunks and not _TOOL_INTENT_PATTERN.search(request.message):
         if not _required_tool_names(request.message, current_user.role):
+            set_assistant_route("out_of_scope_refusal")
             return ChatResponse(
                 answer="I don't know based on the available HR documents.",
                 sources=[],
@@ -280,10 +311,13 @@ def post_chat(
             llm_client,
         )
     except LLMConfigurationError as error:
+        set_error_code(type(error).__name__)
         raise HTTPException(status_code=503, detail=str(error)) from error
     except LLMTimeoutError as error:
+        set_error_code(type(error).__name__)
         raise HTTPException(status_code=504, detail=str(error)) from error
     except LLMAPIError as error:
+        set_error_code(type(error).__name__)
         raise HTTPException(status_code=502, detail=str(error)) from error
     sources = list(
         dict.fromkeys(
@@ -300,6 +334,14 @@ def post_chat(
         ),
     )
     if output_category is not None:
+        set_assistant_route("guardrail_refusal")
+        set_guardrail_block(output_category)
         record_guardrail_event(current_user.id, output_category)
         return ChatResponse(answer=SAFE_REFUSAL, sources=[])
+    if tool_sources or _TOOL_INTENT_PATTERN.search(request.message):
+        set_assistant_route("mcp_tool")
+    elif chunks:
+        set_assistant_route("rag")
+    else:
+        set_assistant_route("out_of_scope_refusal")
     return ChatResponse(answer=answer, sources=sources)

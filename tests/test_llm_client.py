@@ -127,6 +127,46 @@ def test_generate_tool_turn_sends_function_declarations_and_parses_call(
     ]
 
 
+def test_generate_tool_turn_records_token_usage_and_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_MODEL", "usage-test-model")
+
+    class UsageResponse(FakeResponse):
+        def read(self) -> bytes:
+            return json.dumps(
+                {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [{"text": "Answer."}],
+                            }
+                        }
+                    ],
+                    "usageMetadata": {
+                        "promptTokenCount": 17,
+                        "candidatesTokenCount": 6,
+                    },
+                }
+            ).encode("utf-8")
+
+    monkeypatch.setattr(
+        "app.llm.client.urlopen",
+        lambda request, timeout: UsageResponse(),
+    )
+
+    turn = LLMClient().generate_tool_turn(
+        [{"role": "user", "parts": [{"text": "Question"}]}],
+        "Answer based on context.",
+    )
+
+    assert turn.input_tokens == 17
+    assert turn.output_tokens == 6
+    assert turn.model == "usage-test-model"
+
+
 def test_generate_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LLM_API_KEY", raising=False)
 

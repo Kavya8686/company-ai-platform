@@ -9,6 +9,8 @@ class RequestObservation:
     input_tokens: int = 0
     output_tokens: int = 0
     estimated_cost_usd: float | None = None
+    cost_estimate_complete: bool = True
+    model_call_count: int = 0
     model: str | None = None
     cache_status: str = "not_applicable"
     guardrail_block: str | None = None
@@ -64,13 +66,15 @@ def add_model_usage(
         return
     observation.input_tokens += input_tokens
     observation.output_tokens += output_tokens
+    observation.model_call_count += 1
     observation.model = model
     if estimated_cost_usd is None:
+        observation.cost_estimate_complete = False
         observation.estimated_cost_usd = None
-    elif observation.estimated_cost_usd is not None:
+    elif observation.cost_estimate_complete:
+        if observation.estimated_cost_usd is None:
+            observation.estimated_cost_usd = 0.0
         observation.estimated_cost_usd += estimated_cost_usd
-    else:
-        observation.estimated_cost_usd = estimated_cost_usd
 
 
 def set_error_code(error_code: str) -> None:

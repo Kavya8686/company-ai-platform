@@ -14,6 +14,7 @@ from app.llm.client import (
     LLMToolTurn,
 )
 from app.main import app
+from app.observability.database import get_request_event
 from app.mcp_server.database import initialize_tool_database
 from app.security.audit import initialize_security_database
 from app.security.guardrails import SAFE_REFUSAL
@@ -125,6 +126,43 @@ def test_chat_returns_answer_and_uses_hr_prompt() -> None:
     ]
     assert fake_retriever.question == "Where can I find the handbook?"
     assert fake_retriever.role == "employee"
+
+
+def test_chat_records_model_usage_route_and_estimated_cost(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_INPUT_USD_PER_MILLION_TOKENS", "2")
+    monkeypatch.setenv("LLM_OUTPUT_USD_PER_MILLION_TOKENS", "4")
+    fake_client = FakeLLMClient(answer="Fifteen days.")
+    fake_client.turns = [
+        LLMToolTurn(
+            text="Fifteen days.",
+            model_content={"role": "model", "parts": [{"text": "Fifteen days."}]},
+            function_calls=[],
+            input_tokens=10,
+            output_tokens=5,
+            model="test-model",
+        )
+    ]
+    app.dependency_overrides[get_llm_client] = lambda: fake_client
+    app.dependency_overrides[get_rag_retriever] = lambda: FakeRetriever(
+        [
+            RetrievedChunk(
+                source="leave_policy.md",
+                text="Employees receive 15 days.",
+                distance=0.2,
+            )
+        ]
+    )
+
+    response = TestClient(app).post(
+        "/chat",
+        json={"message": "Where is the handbook?"},
+        headers={"X-Request-ID": "chat-usage-test"},
+    )
+
+    assert response.status_code == 200
+    event = get_request_event("chat-usage-test")
+    assert event is not None
+    assert event[5:10] == (10, 5, pytest.approx(0.00004), "test-model", "rag")
 
 
 def test_chat_rejects_client_supplied_role() -> None:

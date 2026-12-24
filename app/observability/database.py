@@ -118,3 +118,90 @@ def get_request_event(request_id: str) -> tuple[object, ...] | None:
             """,
             (request_id,),
         ).fetchone()
+
+
+def get_metrics_snapshot() -> dict[str, object]:
+    initialize_observability_database()
+    with _connection() as connection:
+        connection.row_factory = sqlite3.Row
+        totals = connection.execute(
+            """
+            SELECT COUNT(*) AS requests,
+                   SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) AS errors,
+                   AVG(latency_ms) AS latency_ms_avg,
+                   SUM(input_tokens) AS input_tokens,
+                   SUM(output_tokens) AS output_tokens,
+                   SUM(estimated_cost_usd) AS estimated_cost_usd,
+                   COUNT(estimated_cost_usd) AS cost_estimates,
+                   AVG(estimated_cost_usd) AS estimated_cost_usd_avg
+            FROM request_events
+            """
+        ).fetchone()
+        cache_counts = {
+            row["cache_status"]: row["count"]
+            for row in connection.execute(
+                "SELECT cache_status, COUNT(*) AS count FROM request_events "
+                "GROUP BY cache_status"
+            )
+        }
+        route_counts = {
+            row["assistant_route"]: row["count"]
+            for row in connection.execute(
+                """
+                SELECT assistant_route, COUNT(*) AS count FROM request_events
+                WHERE assistant_route IS NOT NULL
+                GROUP BY assistant_route
+                """
+            )
+        }
+        model_counts = {
+            row["model"]: row["count"]
+            for row in connection.execute(
+                """
+                SELECT model, COUNT(*) AS count FROM request_events
+                WHERE model IS NOT NULL
+                GROUP BY model
+                """
+            )
+        }
+        guardrail_counts = {
+            row["guardrail_block"]: row["count"]
+            for row in connection.execute(
+                """
+                SELECT guardrail_block, COUNT(*) AS count FROM request_events
+                WHERE guardrail_block IS NOT NULL
+                GROUP BY guardrail_block
+                """
+            )
+        }
+
+    request_count = totals["requests"] or 0
+    cost_estimate_count = totals["cost_estimates"] or 0
+    input_tokens = totals["input_tokens"] or 0
+    output_tokens = totals["output_tokens"] or 0
+    total_cost = totals["estimated_cost_usd"]
+    return {
+        "totals": {
+            "requests": request_count,
+            "errors": totals["errors"] or 0,
+            "latency_ms_avg": totals["latency_ms_avg"],
+            "input_tokens": input_tokens,
+            "input_tokens_avg": input_tokens / request_count if request_count else 0,
+            "output_tokens": output_tokens,
+            "output_tokens_avg": output_tokens / request_count if request_count else 0,
+            "estimated_cost_usd": total_cost,
+            "estimated_cost_usd_avg": totals["estimated_cost_usd_avg"],
+            "cost_estimates": cost_estimate_count,
+        },
+        "cache": {
+            "hit": cache_counts.get("hit", 0),
+            "miss": cache_counts.get("miss", 0),
+            "not_applicable": cache_counts.get("not_applicable", 0),
+        },
+        "routes": route_counts,
+        "models": model_counts,
+        "guardrail_blocks": {
+            "total": sum(guardrail_counts.values()),
+            "by_category": guardrail_counts,
+        },
+    }

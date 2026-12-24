@@ -32,6 +32,9 @@ class LLMToolTurn:
     text: str
     model_content: dict[str, Any]
     function_calls: list[LLMFunctionCall]
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    model: str = ""
 
 
 class LLMClient:
@@ -165,8 +168,28 @@ class LLMClient:
         text = "\n".join(part.strip() for part in text_parts if part.strip())
         if not text and not function_calls:
             raise LLMAPIError("Gemini API returned an empty response.")
+        usage = result.get("usageMetadata")
+        input_tokens = usage.get("promptTokenCount") if isinstance(usage, dict) else None
+        output_tokens = (
+            usage.get("candidatesTokenCount") if isinstance(usage, dict) else None
+        )
+        if (
+            isinstance(input_tokens, bool)
+            or not isinstance(input_tokens, int)
+            or input_tokens < 0
+        ):
+            input_tokens = None
+        if (
+            isinstance(output_tokens, bool)
+            or not isinstance(output_tokens, int)
+            or output_tokens < 0
+        ):
+            output_tokens = None
         return LLMToolTurn(
             text=text,
             model_content=model_content,
             function_calls=function_calls,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            model=self.model,
         )
