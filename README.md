@@ -28,6 +28,11 @@ users (`employee`, `manager`, and `hr`) are created on first startup and share
 the configured demo password. Passwords are stored as Argon2 hashes. Keep
 secrets in `.env`; do not commit or share that file.
 
+Set `LLM_INPUT_USD_PER_MILLION_TOKENS` and
+`LLM_OUTPUT_USD_PER_MILLION_TOKENS` to the rates for the configured model to
+enable estimated chat costs. Leave them blank to record token counts without
+claiming a cost estimate.
+
 ## Run
 
 Start the API from the project root:
@@ -84,6 +89,32 @@ requests. Google login is disabled by default. To enable it, configure
 URI with Google. Link a verified Google email to an existing account's
 `google_email` field in `data/users.sqlite3` before that account can use Google
 login. OAuth does not create users or assign roles.
+
+## Observability and evaluations
+
+The API assigns each request an `X-Request-ID` and emits structured JSON
+request logs. Request latency, model/token usage, configured cost estimates,
+assistant route, retrieval-cache status, guardrail blocks, and errors are
+recorded in `data/observability.sqlite3` (override with
+`OBSERVABILITY_DATABASE_PATH`). Prompts and answers are not written to this
+telemetry database. Authenticated HR users can read aggregate averages and
+totals from `GET /metrics`.
+
+Build the local index, start the API with `.env` configured, then run the
+38-case golden evaluation set from another terminal:
+
+```powershell
+python -m scripts.rebuild_rag_index
+python -m evals.run_evals
+```
+
+The runner signs in as the demo employee, manager, and HR accounts using
+`DEMO_USERS_PASSWORD`. It measures retrieval hit rate, answer keyword
+correctness, correct refusals, and role-based access leaks. It prints a
+per-case table, writes `evals/report.json`, and exits nonzero when a threshold
+fails. Rate thresholds can be adjusted with `--min-retrieval-hit-rate`,
+`--min-answer-correctness`, and `--min-correct-refusal-rate`; the default
+maximum number of RBAC leaks is zero.
 
 ## Validate
 

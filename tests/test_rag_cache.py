@@ -46,3 +46,29 @@ def test_retrieval_cache_hits_normalized_query_but_is_role_scoped() -> None:
             distance=0.2,
         )
     ]
+
+
+def test_cache_is_shared_by_stable_collection_id_across_retriever_instances() -> None:
+    class NamedCollection(FakeCollection):
+        id = "shared-collection-id"
+
+    cache = RetrievalCache()
+    first_collection = NamedCollection()
+    second_collection = NamedCollection()
+    first_retriever = RAGRetriever(
+        first_collection,
+        FakeEmbeddingClient(),
+        cache=cache,
+    )
+    second_retriever = RAGRetriever(
+        second_collection,
+        FakeEmbeddingClient(),
+        cache=cache,
+    )
+
+    first_retriever.retrieve("What is leave?", "employee")
+    second_retriever.retrieve("What is leave?", "employee")
+
+    assert first_collection.query_count == 1
+    assert second_collection.query_count == 0
+    assert second_retriever.cache_status == "hit"

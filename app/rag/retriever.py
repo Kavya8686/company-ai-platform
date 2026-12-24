@@ -21,7 +21,7 @@ class RetrievalCache:
         self.max_entries = max_entries
         self.ttl_seconds = ttl_seconds
         self._entries: OrderedDict[
-            tuple[int, str, str, int, float],
+            tuple[str, str, str, int, float],
             tuple[float, tuple[RetrievedChunk, ...]],
         ] = OrderedDict()
         self._lock = threading.Lock()
@@ -77,10 +77,13 @@ class RetrievalCache:
         role: str,
         top_k: int,
         max_distance: float,
-    ) -> tuple[int, str, str, int, float]:
+    ) -> tuple[str, str, str, int, float]:
         normalized_question = re.sub(r"\s+", " ", question.strip().casefold())
         question_hash = sha256(normalized_question.encode("utf-8")).hexdigest()
-        return id(collection), question_hash, role.casefold(), top_k, max_distance
+        collection_id = getattr(collection, "id", None) or getattr(collection, "name", None)
+        if collection_id is None:
+            collection_id = f"{type(collection).__qualname__}:{id(collection)}"
+        return str(collection_id), question_hash, role.casefold(), top_k, max_distance
 
 
 _RETRIEVAL_CACHE = RetrievalCache()

@@ -45,6 +45,8 @@ class RequestObservabilityMiddleware(BaseHTTPMiddleware):
             latency_ms = (time.perf_counter() - started_at) * 1000
             if status_code >= 400 and observation.error_code is None:
                 observation.error_code = f"http_{status_code}"
+            if status_code >= 500 and observation.assistant_route is None:
+                observation.assistant_route = "error"
             record_request_event(
                 observation,
                 request.method,

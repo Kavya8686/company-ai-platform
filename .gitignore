@@ -8,5 +8,6 @@ __pycache__/
 *.db
 *.sqlite3
 chroma_db/
+evals/report.json
 logs/
 .streamlit/secrets.toml
