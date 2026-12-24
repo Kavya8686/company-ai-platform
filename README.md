@@ -85,13 +85,6 @@ URI with Google. Link a verified Google email to an existing account's
 `google_email` field in `data/users.sqlite3` before that account can use Google
 login. OAuth does not create users or assign roles.
 
-## Document uploads
-
-HR users can upload PDF, TXT, and MD files up to 5 MB through the
-`GET /documents` and `POST /documents` endpoints or the portal's Document
-Management page. Each upload includes the roles allowed to view it. Files are
-saved under `data/uploads/` and are not indexed into RAG.
-
 ## Validate
 
 ```powershell

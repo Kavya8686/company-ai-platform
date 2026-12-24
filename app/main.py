@@ -7,7 +7,6 @@ from app.auth.database import initialize_database
 from app.auth.routes import router as auth_router
 from app.auth.security import get_jwt_secret, get_token_lifetime
 from app.api.chat import router as chat_router
-from app.api.documents import router as documents_router
 from app.api.health import router as health_router
 from app.mcp_server.database import initialize_tool_database
 from app.security.audit import initialize_security_database
@@ -27,4 +26,3 @@ app = FastAPI(title="Company AI Assistant", lifespan=lifespan)
 app.include_router(auth_router, tags=["authentication"])
 app.include_router(health_router, tags=["health"])
 app.include_router(chat_router, tags=["chat"])
-app.include_router(documents_router, tags=["documents"])
