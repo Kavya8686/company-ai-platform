@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,6 +10,8 @@ from app.observability.context import RequestObservation
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_INITIALIZED_DATABASES: set[Path] = set()
+_INITIALIZATION_LOCK = threading.Lock()
 
 
 def get_observability_database_path() -> Path:
@@ -66,6 +69,15 @@ def initialize_observability_database() -> None:
         )
 
 
+def ensure_observability_database() -> None:
+    path = get_observability_database_path().resolve()
+    with _INITIALIZATION_LOCK:
+        if path in _INITIALIZED_DATABASES:
+            return
+        initialize_observability_database()
+        _INITIALIZED_DATABASES.add(path)
+
+
 def record_request_event(
     observation: RequestObservation,
     method: str,
@@ -73,7 +85,7 @@ def record_request_event(
     status_code: int,
     latency_ms: float,
 ) -> None:
-    initialize_observability_database()
+    ensure_observability_database()
     with _connection() as connection:
         connection.execute(
             """
@@ -104,7 +116,7 @@ def record_request_event(
 
 
 def get_request_event(request_id: str) -> tuple[object, ...] | None:
-    initialize_observability_database()
+    ensure_observability_database()
     with _connection() as connection:
         return connection.execute(
             """
@@ -121,7 +133,7 @@ def get_request_event(request_id: str) -> tuple[object, ...] | None:
 
 
 def get_metrics_snapshot() -> dict[str, object]:
-    initialize_observability_database()
+    ensure_observability_database()
     with _connection() as connection:
         connection.row_factory = sqlite3.Row
         totals = connection.execute(

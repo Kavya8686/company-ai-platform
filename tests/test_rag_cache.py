@@ -32,7 +32,7 @@ def test_retrieval_cache_hits_normalized_query_but_is_role_scoped() -> None:
 
     first = retriever.retrieve("What is leave?", "employee")
     assert retriever.cache_status == "miss"
-    second = retriever.retrieve("  WHAT is   LEAVE? ", "employee")
+    second = retriever.retrieve("  What is   leave? ", "employee")
     assert retriever.cache_status == "hit"
     assert second == first
 

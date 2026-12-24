@@ -1,4 +1,4 @@
-from contextvars import ContextVar
+from contextvars import ContextVar, Token
 from dataclasses import dataclass
 
 
@@ -23,11 +23,11 @@ _current_observation: ContextVar[RequestObservation | None] = ContextVar(
 )
 
 
-def set_current_observation(observation: RequestObservation):
+def set_current_observation(observation: RequestObservation) -> Token[RequestObservation | None]:
     return _current_observation.set(observation)
 
 
-def reset_current_observation(token: object) -> None:
+def reset_current_observation(token: Token[RequestObservation | None]) -> None:
     _current_observation.reset(token)
 
 

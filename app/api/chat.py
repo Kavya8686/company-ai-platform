@@ -338,10 +338,12 @@ def post_chat(
         set_guardrail_block(output_category)
         record_guardrail_event(current_user.id, output_category)
         return ChatResponse(answer=SAFE_REFUSAL, sources=[])
-    if tool_sources or _TOOL_INTENT_PATTERN.search(request.message):
+    if tool_sources:
         set_assistant_route("mcp_tool")
     elif chunks:
         set_assistant_route("rag")
+    elif _TOOL_INTENT_PATTERN.search(request.message):
+        set_assistant_route("tool_intent_no_call")
     else:
         set_assistant_route("out_of_scope_refusal")
     return ChatResponse(answer=answer, sources=sources)

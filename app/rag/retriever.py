@@ -78,7 +78,7 @@ class RetrievalCache:
         top_k: int,
         max_distance: float,
     ) -> tuple[str, str, str, int, float]:
-        normalized_question = re.sub(r"\s+", " ", question.strip().casefold())
+        normalized_question = re.sub(r"\s+", " ", question.strip())
         question_hash = sha256(normalized_question.encode("utf-8")).hexdigest()
         collection_id = getattr(collection, "id", None) or getattr(collection, "name", None)
         if collection_id is None:

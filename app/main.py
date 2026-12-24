@@ -10,7 +10,7 @@ from app.api.chat import router as chat_router
 from app.api.health import router as health_router
 from app.api.metrics import router as metrics_router
 from app.mcp_server.database import initialize_tool_database
-from app.observability.database import initialize_observability_database
+from app.observability.database import ensure_observability_database
 from app.observability.middleware import RequestObservabilityMiddleware
 from app.security.audit import initialize_security_database
 
@@ -22,7 +22,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     initialize_database()
     initialize_tool_database()
     initialize_security_database()
-    initialize_observability_database()
+    ensure_observability_database()
     yield
 
 
