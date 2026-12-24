@@ -22,10 +22,12 @@ The project separates the employee-facing portal from the backend API:
 - `data/users.sqlite3` stores demo account records and is ignored by Git.
 - `tests/` contains automated checks. Tests must not call a live LLM.
 - `evals/` will contain a small, fake-data evaluation set and runner.
+- `data/uploads/` stores HR-managed uploads and is ignored by Git; these
+  files are not yet indexed into RAG.
 
-The API exposes `GET /health`, `POST /auth/login`, and authenticated
-`POST /chat`. The optional Google OAuth flow is disabled unless
-`GOOGLE_OAUTH_ENABLED=true`.
+The API exposes `GET /health`, `POST /auth/login`, authenticated `POST /chat`,
+and HR-only `GET /documents` and `POST /documents`. The optional Google OAuth
+flow is disabled unless `GOOGLE_OAUTH_ENABLED=true`.
 
 The chat flow can call `get_leave_balance`, `create_leave_request`, and
 `get_team_calendar`. Employees can read only their own balance; managers can
